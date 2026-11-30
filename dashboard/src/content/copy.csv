@@ -2240,7 +2240,7 @@ usage.evidence.unpriced,ui,UsageDataDetails,UsageEvidence,unpriced,No verified r
 usage.evidence.estimated,ui,UsageDataDetails,UsageEvidence,estimated,"API-equivalent estimate: uncached input, cache reads, cache writes and output use their model rates. Reasoning is not charged twice. This is not an actual bill.",Coverage and cost provenance disclosure,active
 usage.evidence.subscription,ui,UsageDataDetails,UsageEvidence,subscription,Grok Bot is subscription-product usage; no mapping to a public xAI model price is assumed.,Coverage and cost provenance disclosure,active
 usage.evidence.source,ui,UsageDataDetails,UsageEvidence,source,{source} — {status},Scan source and measured state,active
-usage.evidence.discovery,ui,UsageDataDetails,UsageEvidence,coverage,Directory discovery failures: {{failed}}. Paths and errors stay private.,Coverage and cost provenance disclosure,active
+usage.evidence.discovery,ui,UsageDataDetails,UsageEvidence,coverage,Directory discovery failures: {failed}. Paths and errors stay private.,Coverage and cost provenance disclosure,active
 sessions.coverage.partial,ui,SessionsPage,UsageDataDetails,summary,The session scan is incomplete,,active
 sessions.coverage.source,ui,SessionsPage,UsageDataDetails,source,{{source}} · {{failed}} scan units could not be read,,active
 limits.provider.customCredits,ui,*,CustomCredits,customCredits,Custom credit service,,active
@@ -2261,3 +2261,115 @@ limits.customCredits.legend,ui,*,CustomCredits,legend,Dark bars show credits bil
 limits.customCredits.reference,ui,*,CustomCredits,reference,Dashed line: current daily limit of {{amount}} credits.,,active
 limits.customCredits.partialDay,ui,*,CustomCredits,partialDay,{{amount}} credits · some models unpriced,,active
 limits.customCredits.positive,ui,*,CustomCredits,positive,Enter at least one credit limit. Each limit must be greater than zero.,,active
+nav.trcc,shared,*,Sidebar,trcc,Side Screen,,active
+nav.hardware_monitor,shared,*,Sidebar,hardware_monitor,Hardware monitoring,,active
+nav.taskbar,shared,*,Sidebar,taskbar,Taskbar,,active
+trcc.section.hardware,ui,TrccPage,TrccPage,section_hardware,Hardware monitoring,,active
+trcc.section.display,ui,TrccPage,TrccPage,section_display,Side screen,,active
+trcc.section.taskbar,ui,TrccPage,TrccPage,section_taskbar,Taskbar,,active
+trcc.page.subtitle,ui,TrccPage,TrccPage,page_subtitle,Settings for the Thermalright side-screen dashboard pushed by trcc-token-dash on this PC.,,active
+trcc.conn.online,ui,TrccPage,TrccPage,conn_online,Connected,,active
+trcc.conn.offline,ui,TrccPage,TrccPage,conn_offline,Not running,,active
+trcc.refresh,ui,TrccPage,TrccPage,refresh,Refresh,,active
+trcc.offline.title,ui,TrccPage,TrccPage,offline_title,Can't reach trcc-token-dash,,active
+trcc.offline.body,ui,TrccPage,TrccPage,offline_body,Start trcc-token-dash first (the --tray option starts it hidden in the tray). This page talks to its local control API on 127.0.0.1.,,active
+trcc.offline.port,ui,TrccPage,TrccPage,offline_port,API port,,active
+trcc.offline.retry,ui,TrccPage,TrccPage,offline_retry,Retry,,active
+trcc.preview.title,ui,TrccPage,TrccPage,preview_title,Preview,,active
+trcc.preview.hint,ui,TrccPage,TrccPage,preview_hint,Same frame as sent to the screen,,active
+trcc.preview.empty,ui,TrccPage,TrccPage,preview_empty,Waiting for the first frame…,,active
+trcc.section.push,ui,TrccPage,TrccPage,section_push,Display,,active
+trcc.push.label,ui,TrccPage,TrccPage,push_label,Push to side screen,,active
+trcc.push.hint,ui,TrccPage,TrccPage,push_hint,Turning this off releases the USB device.,,active
+trcc.rotation.label,ui,TrccPage,TrccPage,rotation_label,Rotation,,active
+trcc.mirror.label,ui,TrccPage,TrccPage,mirror_label,Mirror,,active
+trcc.theme.label,ui,TrccPage,TrccPage,theme_label,Panel theme,,active
+trcc.theme.deep-space,ui,TrccPage,TrccPage,theme_deep_space,Deep Space,,active
+trcc.theme.light,ui,TrccPage,TrccPage,theme_light,Light,,active
+trcc.theme.aurora,ui,TrccPage,TrccPage,theme_aurora,Aurora,,active
+trcc.theme.lava,ui,TrccPage,TrccPage,theme_lava,Lava,,active
+trcc.theme.violet,ui,TrccPage,TrccPage,theme_violet,Violet,,active
+trcc.layout.label,ui,TrccPage,TrccPage,layout_label,Layout,,active
+trcc.layout.classic,ui,TrccPage,TrccPage,layout_classic,Classic,,active
+trcc.layout.token-focus,ui,TrccPage,TrccPage,layout_token_focus,Usage focus,,active
+trcc.layout.system-first,ui,TrccPage,TrccPage,layout_system_first,System first,,active
+trcc.layout.constellation,ui,TrccPage,TrccPage,layout_constellation,Constellation,,active
+trcc.layout.signal-wave,ui,TrccPage,TrccPage,layout_signal_wave,Signal wave,,active
+trcc.layout.telemetry,ui,TrccPage,TrccPage,layout_telemetry,Telemetry console,,active
+trcc.interval.label,ui,TrccPage,TrccPage,interval_label,Redraw interval (s),,active
+trcc.sensor_interval.label,ui,TrccPage,TrccPage,sensor_interval_label,Temp / power sample (s),,active
+trcc.sensor_interval.hint,ui,TrccPage,TrccPage,sensor_interval_hint,"Separate from the redraw interval. CPU and GPU temperature, power, load, and VRAM use this.",,active
+trcc.close_action.label,ui,TrccPage,TrccPage,close_action_label,When the app window is closed,,active
+trcc.section.sensors,ui,TrccPage,TrccPage,section_sensors,Sensors,,active
+trcc.section.status,ui,TrccPage,TrccPage,section_status,Status,,active
+trcc.status.device,ui,TrccPage,TrccPage,status_device,Device,,active
+trcc.status.connected,ui,TrccPage,TrccPage,status_connected,PM={{pm}} SUB={{sub}} · {{w}}×{{h}} · {{fps}} fps,,active
+trcc.status.connecting,ui,TrccPage,TrccPage,status_connecting,Connecting…,,active
+trcc.status.stopped,ui,TrccPage,TrccPage,status_stopped,Stopped (USB released),,active
+trcc.status.cursor,ui,TrccPage,TrccPage,status_cursor,Merged token usage,,active
+trcc.status.cursor_busy,ui,TrccPage,TrccPage,status_cursor_busy,Refreshing…,,active
+trcc.status.cursor_ok,ui,TrccPage,TrccPage,status_cursor_ok,Last success {{time}},,active
+trcc.status.cursor_never,ui,TrccPage,TrccPage,status_cursor_never,Not fetched yet,,active
+trcc.status.sensor,ui,TrccPage,TrccPage,status_sensor,CPU temp / power,,active
+trcc.status.sensor_none,ui,TrccPage,TrccPage,status_sensor_none,Unavailable ({{reason}}),,active
+trcc.status.render,ui,TrccPage,TrccPage,status_render,Render time,,active
+trcc.status.admin,ui,TrccPage,TrccPage,status_admin,Administrator,,active
+trcc.status.admin_yes,ui,TrccPage,TrccPage,status_admin_yes,Yes,,active
+trcc.status.admin_hint,ui,TrccPage,TrccPage,status_admin_hint,"CPU temperature and power, plus GPU load, temperature, and VRAM, need administrator rights.",,active
+trcc.admin.relaunch,ui,TrccPage,TrccPage,admin_relaunch,Restart as administrator,,active
+trcc.admin.requested,ui,TrccPage,TrccPage,admin_requested,Confirm the UAC prompt; this page reconnects automatically.,,active
+trcc.admin.cancelled,ui,TrccPage,TrccPage,admin_cancelled,Administrator restart was cancelled.,,active
+trcc.window.label,ui,TrccPage,TrccPage,window_label,Local window,,active
+trcc.window.open,ui,TrccPage,TrccPage,window_open,Open,,active
+trcc.section.colors,ui,TrccPage,TrccPage,section_colors,Colors,,active
+trcc.colors.hint,ui,TrccPage,TrccPage,colors_hint,Changes apply to the screen immediately.,,active
+trcc.reset.button,ui,TrccPage,TrccPage,reset_button,Reset to defaults,,active
+trcc.reset.title,ui,TrccPage,TrccPage,reset_title,Reset side-screen settings?,,active
+trcc.reset.body,ui,TrccPage,TrccPage,reset_body,"Rotation, colors and refresh intervals go back to their defaults.",,active
+trcc.reset.confirm,ui,TrccPage,TrccPage,reset_confirm,Reset,,active
+trcc.cancel,ui,TrccPage,TrccPage,cancel,Cancel,,active
+trcc.error.save,ui,TrccPage,TrccPage,error_save,Couldn't apply: {{error}},,active
+trcc.grok.title,ui,TrccPage,GrokLoginCard,grok_title,X subscription,,active
+trcc.grok.hint,ui,TrccPage,GrokLoginCard,grok_hint,"Opens a dedicated Edge window for grok.com. TokenTracker keeps that sign-in for the side screen. Close the window when you are done.",,active
+trcc.grok.login,ui,TrccPage,GrokLoginCard,grok_login,Sign in,,active
+trcc.grok.button,ui,LimitsPage,GrokXLoginButton,grok_button,X sign-in,,active
+trcc.grok.signed_in,ui,TrccPage,GrokLoginCard,grok_signed_in,Signed in,,active
+trcc.grok.signed_out,ui,TrccPage,GrokLoginCard,grok_signed_out,Not signed in,,active
+trcc.grok.checking,ui,TrccPage,GrokLoginCard,grok_checking,Checking sign-in…,,active
+trcc.grok.opened,ui,TrccPage,GrokLoginCard,grok_opened,Edge sign-in window opened. Close it after you finish.,,active
+trcc.grok.unsupported,ui,TrccPage,GrokLoginCard,grok_unsupported,X subscription sign-in runs on Windows only.,,active
+trcc.grok.local_only,ui,TrccPage,GrokLoginCard,grok_local_only,Sign-in is available in the local TokenTracker app.,,active
+trcc.grok.status_in,ui,LimitsPage,CursorGrokLoginStatus,grok_status_in,Signed in to grok.com,,active
+trcc.grok.status_out,ui,LimitsPage,CursorGrokLoginStatus,grok_status_out,Not signed in to grok.com,,active
+trcc.grok.status_unknown,ui,LimitsPage,CursorGrokLoginStatus,grok_status_unknown,grok.com sign-in could not be read yet,,active
+trcc.grok.billing_challenge,ui,LimitsPage,GrokBillingSyncStatus,grok_billing_challenge,"grok.com is showing a Cloudflare check, so bill sync is paused (last synced {{time}}). Click X sign-in, wait for the Grok page to load, then close that window.",,active
+trcc.grok.billing_failing,ui,LimitsPage,GrokBillingSyncStatus,grok_billing_failing,"Bill sync is failing (last synced {{time}}): {{error}}",,active
+trcc.grok.billing_never,ui,LimitsPage,GrokBillingSyncStatus,grok_billing_never,never,,active
+trcc.grok.refresh_label,ui,LimitsPage,GrokXLoginButton,grok_refresh_label,Bill sync interval (minutes),,active
+trcc.grok.refresh_unit,ui,LimitsPage,GrokXLoginButton,grok_refresh_unit,min,,active
+trcc.grok.refresh_hint,ui,LimitsPage,GrokXLoginButton,grok_refresh_hint,"Bill sync every {{min}}–{{max}} minutes. Press Enter or leave the field to save.",,active
+trcc.grok.refresh_invalid,ui,LimitsPage,GrokXLoginButton,grok_refresh_invalid,Enter a valid number of minutes within the allowed range.,,active
+metrics_bar.section.title,ui,TrccPage,MetricsBarSection,section_title,Taskbar metrics bar,,active
+metrics_bar.hardware.title,ui,TrccPage,MetricsBarSection,hardware_title,Monitoring items,,active
+metrics_bar.hardware.hint,ui,TrccPage,MetricsBarSection,hardware_hint,Choose which hardware metrics appear in the taskbar bar. Available data depends on this PC and trcc-token-dash.,,active
+metrics_bar.section.hint,ui,TrccPage,MetricsBarSection,section_hint,WinForms overlay beside the taskbar; metrics from trcc when available.,,active
+metrics_bar.native_only,ui,TrccPage,MetricsBarSection,native_only,Available in the Windows tray app only.,,active
+metrics_bar.enabled,ui,TrccPage,MetricsBarSection,enabled,Show taskbar bar,,active
+metrics_bar.enabled.hint,ui,TrccPage,MetricsBarSection,enabled_hint,You can also toggle this from the tray menu.,,active
+metrics_bar.refresh,ui,TrccPage,MetricsBarSection,refresh,Refresh interval,,active
+metrics_bar.opacity,ui,TrccPage,MetricsBarSection,opacity,Opacity,,active
+metrics_bar.columns,ui,TrccPage,MetricsBarSection,columns,Visible metrics,,active
+metrics_bar.columns.hint,ui,TrccPage,MetricsBarSection,columns_hint,"Top to bottom is left to right on the taskbar. Hidden metrics are skipped, then the rest stack two per column with the upper list item on top.",,active
+metrics_bar.move_up,ui,TrccPage,MetricsBarSection,move_up,Move {{name}} up,,active
+metrics_bar.move_down,ui,TrccPage,MetricsBarSection,move_down,Move {{name}} down,,active
+metrics_bar.col.cpu,ui,TrccPage,MetricsBarSection,col_cpu,CPU,,active
+metrics_bar.col.gpu,ui,TrccPage,MetricsBarSection,col_gpu,GPU,,active
+metrics_bar.col.mem,ui,TrccPage,MetricsBarSection,col_mem,Memory,,active
+metrics_bar.col.temp,ui,TrccPage,MetricsBarSection,col_temp,CPU temp,,active
+metrics_bar.col.power,ui,TrccPage,MetricsBarSection,col_power,Power,,active
+metrics_bar.col.gpu_temp,ui,TrccPage,MetricsBarSection,col_gpu_temp,GPU temp,,active
+metrics_bar.col.vram,ui,TrccPage,MetricsBarSection,col_vram,VRAM,,active
+metrics_bar.col.disk_read,ui,TrccPage,MetricsBarSection,col_disk_read,Disk read,,active
+metrics_bar.col.disk_write,ui,TrccPage,MetricsBarSection,col_disk_write,Disk write,,active
+metrics_bar.col.up,ui,TrccPage,MetricsBarSection,col_up,Upload,,active
+metrics_bar.col.dl,ui,TrccPage,MetricsBarSection,col_dl,Download,,active

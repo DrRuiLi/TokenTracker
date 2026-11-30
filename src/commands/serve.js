@@ -10,6 +10,14 @@ const { ensurePricingLoaded } = require("../lib/pricing");
 const { serveStaticFile } = require("../lib/static-server");
 const { openInBrowser } = require("../lib/browser-auth");
 const { maybeShowStarCta } = require("../lib/star-cta");
+const { startTrccSidecar } = require("../lib/trcc-sidecar");
+const { ensureMergedUsage } = require("../lib/merged-usage");
+const {
+  migrateLegacyGrokBilling,
+  refreshGrokBillingExport,
+} = require("../lib/grok-billing-export");
+const { startGrokBillingRefreshLoop } = require("../lib/grok-billing-scheduler");
+const { refreshGrokBotQuota } = require("../lib/grok-bot-quota");
 
 const DEFAULT_PORT = 7680;
 // Windows Delivery Optimization (DoSvc) listens on 0.0.0.0:7680 on virtually
@@ -134,8 +142,8 @@ async function cmdServe(argv) {
       // CORS preflight
       if (req.method === "OPTIONS" && !url.pathname.startsWith("/api/auth/")) {
         res.writeHead(204, {
-          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, x-tokentracker-local-auth",
         });
         res.end();
         return;
@@ -217,6 +225,47 @@ async function cmdServe(argv) {
     }
   }
 
+  // Side screen and X-subscription billing do not wait on the startup sync.
+  // That sync can run for a long time after the listener is up; the dashboard
+  // and the secondary display should already be available.
+  const trccSidecar = startTrccSidecar({
+    usageFile: path.join(path.dirname(queuePath), "merged-usage.jsonl"),
+  });
+
+  // Keep merged-usage.jsonl (queue + grok-billing export) fresh even when no
+  // dashboard tab is polling. The sidecar only reads merged-usage.jsonl.
+  // X-subscription billing download (Edge) runs here in TokenTracker, not TRCC.
+  const refreshMergedUsage = () =>
+    ensureMergedUsage({ queuePath }).catch((e) =>
+      process.stdout.write(`Merged usage refresh warning: ${e?.message || e}\n`),
+    );
+  // Same cadence as the X-subscription CSV. Sand uses the local Cursor token,
+  // so a billing failure does not skip the percent, and the reverse is also true.
+  const refreshGrokBotQuotaSafe = () =>
+    refreshGrokBotQuota({ queuePath }).catch((e) =>
+      process.stdout.write(`Grok Bot quota refresh warning: ${e?.message || e}\n`),
+    );
+  const refreshBillingAndMerge = () => {
+    const billing = process.platform === "win32"
+      ? refreshGrokBillingExport({ queuePath })
+          .then(() => refreshMergedUsage())
+          .catch((e) =>
+            process.stdout.write(`Grok billing refresh warning: ${e?.message || e}\n`),
+          )
+      : refreshMergedUsage();
+    const quota = process.platform === "win32"
+      ? refreshGrokBotQuotaSafe()
+      : Promise.resolve();
+    return Promise.all([billing, quota]);
+  };
+  const grokBillingRefreshLoop = startGrokBillingRefreshLoop({
+    queuePath,
+    refreshBillingAndMerge,
+    refreshMergedUsageOnly: refreshMergedUsage,
+    migrateLegacy: () => migrateLegacyGrokBilling({ queuePath }),
+    platform: process.platform,
+  });
+
   // A large Windows runtime copy can take tens of seconds. Health probes and
   // the dashboard must already work while maintenance is in progress.
   try {
@@ -293,6 +342,8 @@ async function cmdServe(argv) {
   // 5. Graceful shutdown
   const shutdown = () => {
     process.stdout.write("\nShutting down...\n");
+    trccSidecar?.stop();
+    grokBillingRefreshLoop?.stop();
     nativeBackgroundSync?.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000);

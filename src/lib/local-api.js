@@ -9,6 +9,8 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const { setImmediate: yieldToRequests } = require("node:timers/promises");
 const { createAsyncQueueReader } = require("./async-queue-reader");
+const { ensureMergedUsage } = require("./merged-usage");
+const { handleGrokLoginRoute } = require("./grok-login-route");
 const { DEFAULT_BASE_URL, CLOUDFLARE_API_URL, dataBaseUrlFor, resolveRuntimeConfig, assertInsforgeRuntime, normalizeInstanceBaseUrl, clearDeviceIdentity, resetInstanceState } = require("./runtime-config");
 const {
   filterRowsByUsageScope,
@@ -1443,11 +1445,30 @@ function buildProxyHeaders(headers) {
 function createLocalApiHandler({ queuePath, serverVersion = null, trackerDataDir: isolatedTrackerDataDir = null, syncContext = null }) {
   const t3QuotaSource = t3QuotaSourceConfig(process.env);
   const qp = queuePath || resolveQueuePath();
+  // grok-billing.jsonl lives beside the queue; only the canonical queue merges
+  // billing into merged-usage.jsonl. Isolated queues (tests, sandboxes) keep
+  // raw queue semantics.
+  const mergedUsageEnabled = path.resolve(qp) === path.resolve(resolveQueuePath());
   const localUsage = createLocalUsageTransfer({ queuePath: qp, normalizeRow: normalizeQueueRow,
     identity: () => ({ id: getOrCreateMachineId(qp), name: getSystemDeviceName(), platform: process.platform }) });
   async function scopedQueueRows(queuePath, url) {
     const scope = getRequestedUsageScope(url);
-    const ownRows = await readQueueData(queuePath);
+    // Single merged usage source: queue.jsonl + grok-billing.jsonl (TokenTracker
+    // X-subscription export), rebuilt when either input changes. Deep per-source
+    // analytics (codex/claude/grok breakdowns, achievements, project usage)
+    // intentionally keep reading the raw queue.
+    let ownRows = null;
+    if (mergedUsageEnabled) {
+      try {
+        const mergedPath = await ensureMergedUsage({ queuePath });
+        if (mergedPath) ownRows = await readQueueData(mergedPath);
+      } catch {
+        // Merged file unavailable (read-only dir, first-run race): fall back
+        // to the raw queue so the dashboard still renders.
+        ownRows = null;
+      }
+    }
+    if (!ownRows) ownRows = await readQueueData(queuePath);
     const selected = url.searchParams.get("device_id") || "";
     // Only offline IDs select a snapshot; other IDs retain the local fallback.
     const device = selected.startsWith("local:") ? selected : "";
@@ -2277,6 +2298,11 @@ function createLocalApiHandler({ queuePath, serverVersion = null, trackerDataDir
 
   return async function handleLocalApi(req, res, url) {
     const p = url.pathname;
+    // TRCC: X-subscription Edge login. Implementation lives in grok-login-route.js.
+    if (await handleGrokLoginRoute(req, res, url, {
+      queuePath: qp,
+      isAuthorized: isAuthorizedLocalMutation,
+    })) return true;
     if (p === "/api/deepseek-status") return relayProviderStatus("deepseek", "DeepSeek")(req, res);
     if (p === "/api/opencode-status") return relayProviderStatus("opencode", "OpenCode")(req, res);
     if (p === "/api/local-usage") {

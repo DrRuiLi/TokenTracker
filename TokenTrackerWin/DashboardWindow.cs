@@ -79,6 +79,11 @@ internal sealed class DashboardWindow : Window
     /// <summary>Raised when the dashboard invokes a native action.</summary>
     public event Action<string>? NativeActionRequested;
     public event Action<string, string>? NotificationRequested;
+
+    #region TRCC fork: metrics bar
+    public event Action? MetricsBarSettingsRequested;
+    public event Action<string>? MetricsBarSettingsReceived;
+    #endregion
     public DashboardWindow(ServerManager server)
     {
         _server = server;
@@ -102,21 +107,10 @@ internal sealed class DashboardWindow : Window
         try { Icon = LoadWindowIcon(); } catch { /* fall back to default */ }
 
         // Borderless but resizable + Aero-snappable: WindowChrome keeps the resize
-        // borders + snap while removing the OS caption (CaptionHeight = 0, because the
-        // title strip is injected into the web content). Rounded corners match the
-        // macOS window chrome.
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0,
-            ResizeBorderThickness = new Thickness(6),
-            CornerRadius = new CornerRadius(8),
-            // -1 = "sheet of glass": the whole client area is treated as glass frame, so
-            // the DWM system backdrop (Mica/Acrylic) renders across the entire window.
-            // With 0 the client area is opaque and the backdrop never shows (the
-            // transparent page regions then fall back to black).
-            GlassFrameThickness = new Thickness(-1),
-            UseAeroCaptionButtons = false,
-        });
+        // borders + snap. CaptionHeight matches the injected 28px drag strip so the
+        // OS treats the top band like a real title bar (Snap, double-click maximize).
+        // Min/max/close glyphs stay in the WebView; see WM_NCHITTEST in BorderlessWindowShell.
+        ApplyDashboardWindowChrome(maximized: false);
 
         // NOTE: do NOT set DefaultBackgroundColor = Transparent via the API — on the WPF
         // control that maps to the dark ApplicationPageBackgroundThemeBrush instead of
@@ -127,6 +121,7 @@ internal sealed class DashboardWindow : Window
         Loaded += OnLoaded;
         StateChanged += (_, _) =>
         {
+            ApplyDashboardWindowChrome(WindowState == WindowState.Maximized);
             SyncMaxGlyph();
             // Minimising this window (WindowStyle.None + WindowChrome
             // GlassFrameThickness=-1 "sheet of glass" + DwmExtendFrameIntoClientArea(-1)
@@ -201,6 +196,18 @@ internal sealed class DashboardWindow : Window
             ? WindowState.Normal
             : WindowState.Maximized;
 
+    private void ApplyDashboardWindowChrome(bool maximized)
+    {
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = BorderlessWindowShell.NativeCaptionHeightPx,
+            ResizeBorderThickness = maximized ? new Thickness(0) : new Thickness(6),
+            CornerRadius = new CornerRadius(8),
+            GlassFrameThickness = new Thickness(-1),
+            UseAeroCaptionButtons = false,
+        });
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
@@ -257,6 +264,19 @@ internal sealed class DashboardWindow : Window
     /// </summary>
     private nint DashboardWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
+        if (BorderlessWindowShell.TryHandleMessage(hwnd, msg, lParam, out var shellResult))
+        {
+            handled = true;
+            return shellResult;
+        }
+
+        if (msg == WM_NCLBUTTONDBLCLK && wParam.ToInt32() == HTTOP)
+        {
+            ToggleMaximize();
+            handled = true;
+            return nint.Zero;
+        }
+
         if (msg == WM_GETMINMAXINFO)
         {
             ApplyMaximizedWorkArea(hwnd, lParam);
@@ -605,6 +625,17 @@ internal sealed class DashboardWindow : Window
                         if (!string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(body))
                             NotificationRequested?.Invoke(title[..Math.Min(title.Length, 120)], body[..Math.Min(body.Length, 500)]);
                     }
+                    #region TRCC fork: metrics bar
+                    else if (t.GetString() == "metrics_bar_get")
+                    {
+                        MetricsBarSettingsRequested?.Invoke();
+                    }
+                    else if (t.GetString() == "metrics_bar_settings"
+                             && doc.RootElement.TryGetProperty("settings", out var mbSettings))
+                    {
+                        MetricsBarSettingsReceived?.Invoke(mbSettings.GetRawText());
+                    }
+                    #endregion
                 }
                 catch { /* not a JSON message we handle */ }
                 return;
@@ -686,6 +717,20 @@ internal sealed class DashboardWindow : Window
         }
         catch { /* page is navigating */ }
     }
+
+    #region TRCC fork: metrics bar
+    public void PushMetricsBarSettings(string settingsJson)
+    {
+        if (!_coreReady || string.IsNullOrWhiteSpace(settingsJson)) return;
+        try
+        {
+            _ = _webView.CoreWebView2.ExecuteScriptAsync(
+                "window.dispatchEvent(new CustomEvent('tokentracker:metrics-bar-settings',{detail:"
+                + settingsJson + "}));");
+        }
+        catch { /* page is navigating */ }
+    }
+    #endregion
 
     private void OnServerStatusChanged(ServerManager.ServerStatus status)
     {
@@ -1261,7 +1306,9 @@ internal sealed class DashboardWindow : Window
     // ── P/Invoke + constants ───────────────────────────────────────────
 
     private const int WM_NCLBUTTONDOWN = 0xA1;
+    private const int WM_NCLBUTTONDBLCLK = 0x00A3;
     private const int HTCAPTION = 2;
+    private const int HTTOP = 12;
     private const int WM_MOUSEHWHEEL = 0x020E; // horizontal wheel tilt (no WPF routing exists for it)
     private const int WM_GETMINMAXINFO = 0x0024;
     private const int MONITOR_DEFAULTTONEAREST = 0x00000002;

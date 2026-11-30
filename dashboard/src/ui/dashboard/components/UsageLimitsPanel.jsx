@@ -12,6 +12,9 @@ import { computePace, resetToMs, resolveWindowSeconds } from "../../../lib/limit
 import { ProviderIcon } from "./ProviderIcon.jsx";
 import { buildResetBankRows } from "./usage-limits-reset-bank.js";
 import { PROVIDER_LIMIT_SPECS } from "./usage-limits-provider-specs.js";
+import { GrokXLoginButton } from "./GrokXLoginButton.jsx";
+import { CursorGrokLoginStatus } from "./CursorGrokLoginStatus.jsx";
+import { GrokBillingSyncStatus } from "./GrokBillingSyncStatus.jsx";
 import { HoverTooltip } from "../../components/HoverTooltip.jsx";
 import { cycleView, countdownText, remainingLabel } from "../../../lib/subscription-display.js";
 import { CustomCreditHistory } from "./CustomCreditHistory.jsx";
@@ -1027,10 +1030,16 @@ function renderConfiguredProvider(id, data, title, mode, expanded, onToggle, bad
       onToggle={onToggle}
       badge={badge}
       rightAdornment={subscription ? <SubscriptionRightBadge subscription={subscription} /> : null}
-      actions={id === "cursor" && data.connection_source === "browser" ? <CursorConnectionControl connected onSaved={onKeySaved} /> : null}
+      actions={id === "cursor" ? (
+        <>
+          <GrokXLoginButton />
+          {data.connection_source === "browser" ? <CursorConnectionControl connected onSaved={onKeySaved} /> : null}
+        </>
+      ) : null}
       toggleOnHeader={id === "zcode"}
     >
       <LimitWindowSection mode={mode} rows={rows} extra={extra} expanded={expanded} />
+      {id === "cursor" ? <GrokBillingSyncStatus /> : null}
       {id === "opencodeGo" || id === "commandCode" || id === "deepseek" ? (
         <EnvCredentialNotice providerId={id} data={data} onSaved={onKeySaved} />
       ) : null}
@@ -1063,14 +1072,20 @@ function renderUnlinkedProvider(id, statusNodes, expanded, onToggle, subscriptio
     <ToolGroup
       key={id}
       name={limitProviderName(id)}
-      actions={actions}
       providerId={id}
       expandable={hasSubscription}
       expanded={expanded}
       onToggle={onToggle}
       rightAdornment={hasSubscription ? <SubscriptionRightBadge subscription={subscription} /> : null}
+      actions={(
+        <>
+          {id === "cursor" ? <GrokXLoginButton /> : null}
+          {actions}
+        </>
+      )}
     >
       {statusNodes}
+      {id === "cursor" ? <GrokBillingSyncStatus /> : null}
       {hasSubscription ? <SubscriptionBar subscription={subscription} now={now} mode={mode} /> : null}
       {hasSubscription && expanded ? (
         <div className="mt-1">
@@ -1134,7 +1149,11 @@ function renderProviderGroup(id, data, mode, expanded, onToggle, subscription = 
     return renderUnlinkedProvider(
       id,
       <>
-        <StatusLine tone="error">{id === "cursor" && data.auth_action_required === "reauth" ? copy("limits.cursor.connection.expired") : data.error}</StatusLine>
+        {id === "cursor" ? (
+          <CursorGrokLoginStatus fallback={<StatusLine tone="error">{data.auth_action_required === "reauth" ? copy("limits.cursor.connection.expired") : data.error}</StatusLine>} />
+        ) : (
+          <StatusLine tone="error">{data.error}</StatusLine>
+        )}
         {id === "customCredits" ? <CustomCreditHistory endDate={data.daily_history_end} entries={data.daily_history} /> : null}
         {id === "kiro"
           ? renderProviderExtra(PROVIDER_LIMIT_SPECS.kiro.extra, data)

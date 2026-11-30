@@ -1,0 +1,9 @@
+.venv/
+venv/
+build/
+dist/
+__pycache__/
+*.pyc
+# Rendered by test_unit.py, render.py and --preview-only.
+preview*.png
+gui_smoke.png

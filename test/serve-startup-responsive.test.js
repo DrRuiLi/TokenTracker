@@ -38,7 +38,15 @@ for (const firstRun of [true, false]) {
     const port = probe.address().port;
     await new Promise((resolve) => probe.close(resolve));
     const child = spawn(process.execPath, [path.join(__dirname, "fixtures", "serve-slow-startup.cjs"), String(port)], {
-      env: { ...process.env, HOME: home, USERPROFILE: home, TOKENTRACKER_APP_SHELL: "", TOKENTRACKER_NO_TELEMETRY: "1" },
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        LOCALAPPDATA: home,
+        TOKENTRACKER_APP_SHELL: "",
+        TOKENTRACKER_NO_TELEMETRY: "1",
+        TOKENTRACKER_TRCC_DISABLE: "1",
+      },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
     t.after(async () => {

@@ -67,6 +67,7 @@ const DashboardPage = lazy(() =>
 );
 const IpCheckPage = lazy(() => import("./pages/IpCheckPage.jsx"));
 const ServiceStatusPage = lazy(() => import("./pages/ServiceStatusPage.jsx"));
+const TrccPage = lazy(() => import("./pages/TrccPage.jsx"));
 const AchievementsPage = lazy(() => import("./pages/AchievementsPage.jsx"));
 const LandingPage = lazy(() =>
   import("./pages/LandingPage.jsx").then((m) => ({ default: m.LandingPage })),
@@ -257,7 +258,11 @@ export default function App() {
   const isIpCheckPath = normalizedPath === "/ip-check";
   const isServiceStatusPath = normalizedPath === "/service-status";
   const isAchievementsPath = normalizedPath === "/achievements";
-  if (isLimitsPath || isSettingsPath || isCloudPath || isCheckoutPath || isSelfHostPath || isSkillsPath || isSessionsPath || isWidgetsPath || isPetPath || isIpCheckPath || isServiceStatusPath || isAchievementsPath) gate = "dashboard";
+  const isTrccPath = normalizedPath === "/trcc";
+  const isHardwareMonitorPath = normalizedPath === "/hardware-monitor";
+  const isTaskbarPath = normalizedPath === "/taskbar";
+  const isSystemMonitorPath = isTrccPath || isHardwareMonitorPath || isTaskbarPath;
+  if (isLimitsPath || isSettingsPath || isCloudPath || isCheckoutPath || isSelfHostPath || isSkillsPath || isSessionsPath || isWidgetsPath || isPetPath || isIpCheckPath || isServiceStatusPath || isAchievementsPath || isSystemMonitorPath) gate = "dashboard";
 
   let PageComponent = DashboardPage;
   if (profileUserId) {
@@ -288,6 +293,8 @@ export default function App() {
     PageComponent = ServiceStatusPage;
   } else if (isAchievementsPath) {
     PageComponent = AchievementsPage;
+  } else if (isSystemMonitorPath) {
+    PageComponent = TrccPage;
   }
 
   const showSidebar =
@@ -307,7 +314,8 @@ export default function App() {
       isPetPath ||
       isIpCheckPath ||
       isServiceStatusPath ||
-      isAchievementsPath);
+      isAchievementsPath ||
+      isSystemMonitorPath);
 
   // Public-host gating: on www.tokentracker.cc et al. there is no local
   // CLI :7680 to fall back to, so dashboard / settings / etc. require a

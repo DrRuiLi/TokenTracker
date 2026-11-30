@@ -8,6 +8,16 @@ build/
 .tmp/
 dashboard/tmp/
 *.tsbuildinfo
+# Windows combined installer outputs (also ignored by TokenTrackerWin/.gitignore)
+/TokenTrackerWin/bin/
+/TokenTrackerWin/obj/
+/TokenTrackerWin/EmbeddedServer/
+/TokenTrackerWin/publish/
+/TokenTrackerWin/publish-dev/
+/TokenTrackerWin/installer/Output/
+# Test coverage output (vitest/istanbul) — regenerated on every run
+coverage/
+.nyc_output/
 
 # Environment & logs
 .env
@@ -152,3 +162,9 @@ TokenTrackerLinux/packaging/arch/tokentracker-linux/*.log
 .mimosa/
 .v2c/
 out/
+
+# Side-screen Python environment and PyInstaller output
+trcc/.venv/
+trcc/build/
+trcc/dist/
+trcc/__pycache__/
