@@ -33,6 +33,10 @@ test("serve port collision hint references the published npm package name", () =
     buildPortInUseHint(7681),
     "Port 7681 is still in use after cleanup. Try: npx tokentracker-cli serve --port 7682\n",
   );
+  assert.equal(
+    buildPortInUseHint(7681, { replace: false }),
+    "Port 7681 is still in use and --no-replace does not evict the listener. Try: npx tokentracker-cli serve --port 7682 --no-replace\n",
+  );
 });
 
 test("serve treats Windows EACCES bind failures as port unavailable", () => {
@@ -48,25 +52,28 @@ test("serve default startup falls through to the next available port", async (t)
     occupied = http.createServer((_req, res) => res.end("occupied"));
     await new Promise((resolve) => occupied.listen(0, "127.0.0.1", resolve));
     occupiedPort = occupied.address().port;
-    if (occupiedPort < 65535 && await canBind(occupiedPort + 1)) {
+    if (occupiedPort < 65535) {
       break;
     }
     await closeServer(occupied);
     occupied = null;
     occupiedPort = null;
   }
-  assert.ok(occupied, "expected to find a free adjacent fallback port");
+  assert.ok(occupied, "expected a starting port with room to fall back");
   t.after(() => closeServer(occupied));
 
   const server = http.createServer((_req, res) => res.end("fallback"));
   t.after(() => closeServer(server));
 
+  const retriedPorts = [];
   const selectedPort = await listenOnAvailablePort(server, occupiedPort, {
     allowFallback: true,
-    maxAttempts: 3,
+    onRetry(port) { retriedPorts.push(port); },
   });
 
-  assert.equal(selectedPort, occupiedPort + 1);
+  assert.ok(selectedPort > occupiedPort);
+  assert.deepEqual(retriedPorts, Array.from({ length: selectedPort - occupiedPort }, (_, index) => occupiedPort + index));
+  assert.equal(server.address().port, selectedPort);
 });
 
 function closeServer(server) {
@@ -112,6 +119,7 @@ test("serve respects explicit port from --port and PORT env", (t) => {
     wslDefaultPort: false,
     open: true,
     sync: true,
+    replace: true,
   });
   assert.deepEqual(parseArgs(["--port", "7701", "--no-open", "--no-sync"], { PORT: "7700" }), {
     port: 7701,
@@ -119,6 +127,7 @@ test("serve respects explicit port from --port and PORT env", (t) => {
     wslDefaultPort: false,
     open: false,
     sync: false,
+    replace: true,
   });
   assert.deepEqual(parseArgs([], {}), {
     port: 7680,
@@ -126,6 +135,7 @@ test("serve respects explicit port from --port and PORT env", (t) => {
     wslDefaultPort: false,
     open: true,
     sync: true,
+    replace: true,
   });
 });
 
@@ -136,6 +146,22 @@ test("serve does not open a browser when started by a native app", () => {
   assert.equal(parseArgs([], {}).open, true);
   assert.equal(parseArgs([], { TOKENTRACKER_APP_SHELL: "cli" }).open, true);
   assert.equal(parseArgs(["--no-open"], {}).open, false);
+});
+
+test("serve --no-replace skips evicting a listener on an explicit port", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "commands", "serve.js"), "utf8");
+  assert.equal(parseArgs(["--port", "7680", "--no-replace"]).replace, false);
+  assert.equal(parseArgs(["--port", "7680"]).replace, true);
+  assert.match(
+    source,
+    /ensurePortFreeFn:\s*opts\.portExplicit && opts\.replace !== false \? ensurePortFree : null/,
+    "an explicit port still evicts by default, but --no-replace must bind or fail without cleanup",
+  );
+  assert.match(
+    source,
+    /opts\.portExplicit && opts\.replace !== false && await isHealthySameInstallation\(opts\.port\)/,
+    "--no-replace must not no-op on a same-installation listener before the loopback bind",
+  );
 });
 
 // #267: Windows Delivery Optimization (DoSvc) holds 0.0.0.0:7680 on the host,
