@@ -3,7 +3,8 @@
 # Windowed so `tracker serve` can start it without a console, same as pythonw.
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('Inter.ttf', '.'), ('NOTICE', '.'), ('LICENSE', '.'), ('vendor/lhm', 'lhm')]
+datas = [('Inter.ttf', '.'), ('NOTICE', '.'), ('LICENSE', '.'), ('vendor/lhm', 'lhm'),
+         ('panel-probe.js', '.')]
 binaries = [('vendor/libusb-1.0.dll', '.')]
 hiddenimports = [
     'clr',

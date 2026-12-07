@@ -195,6 +195,15 @@ class BulkLcd:
         return (base + self.rotate_deg) % 360
 
     def open(self) -> Profile:
+        # #region TRCC fork: side screen presence
+        # SetupAPI only. libusb enumeration crashes some PCs with no panel.
+        from panel_detect import panel_present
+        if not panel_present(self.vid, self.pid):
+            raise RuntimeError(
+                f"未检测到副屏 USB {self.vid:04X}:{self.pid:04X}，已跳过连接。"
+            )
+        # #endregion
+
         import usb.core
         import usb.util
 

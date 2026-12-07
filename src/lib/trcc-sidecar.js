@@ -71,12 +71,7 @@ function resolveTrccLaunch(env = process.env) {
   return fromConfig() || fromSibling();
 }
 
-function startTrccSidecar({ spawnImpl = cp.spawn, log = (line) => process.stdout.write(line), usageFile } = {}) {
-  const spec = resolveTrccLaunch();
-  if (!spec) {
-    log("[trcc] side screen host not found; set %LOCALAPPDATA%\\TokenTracker\\trcc-host.json\n");
-    return null;
-  }
+function spawnTrccProcess(spec, { spawnImpl = cp.spawn, log = (line) => process.stdout.write(line), usageFile } = {}) {
   const command = spec.exe || spec.python;
   const args = spec.exe
     ? ["--serve", "--parent-pid", String(process.pid)]
@@ -106,6 +101,28 @@ function startTrccSidecar({ spawnImpl = cp.spawn, log = (line) => process.stdout
   };
   process.on("exit", stop);
   return { stop, child };
+}
+
+function startTrccSidecar(opts = {}) {
+  const log = opts.log || ((line) => process.stdout.write(line));
+  const spec = resolveTrccLaunch(opts.env || process.env);
+  if (!spec) {
+    log("[trcc] side screen host not found; set %LOCALAPPDATA%\\TokenTracker\\trcc-host.json\n");
+    return null;
+  }
+  // #region TRCC fork: side screen presence
+  const probeName = "panel-probe.js";
+  const probeFile = [
+    path.resolve(__dirname, "..", "..", "trcc", probeName),
+    path.resolve(__dirname, "..", "..", "..", "..", "trcc", probeName),
+  ].find((file) => exists(file));
+  if (!probeFile) {
+    log("[trcc] side screen probe missing; host stays off\n");
+    return { stop() {}, child: null };
+  }
+  const { launchWhenPanelPresent } = require(probeFile);
+  return launchWhenPanelPresent(opts, () => spawnTrccProcess(spec, opts));
+  // #endregion
 }
 
 module.exports = { resolveTrccLaunch, startTrccSidecar };
