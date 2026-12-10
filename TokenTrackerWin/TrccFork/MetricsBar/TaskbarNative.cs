@@ -69,5 +69,8 @@ internal static class TaskbarNative
     internal static extern bool IsWindow(nint hWnd);
 
     [DllImport("user32.dll")]
+    internal static extern bool IsHungAppWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
     internal static extern uint GetDpiForWindow(nint hWnd);
 }

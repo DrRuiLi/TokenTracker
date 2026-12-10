@@ -18,6 +18,7 @@ internal sealed class TaskbarEmbedder
     private bool _layerReady;
     private uint _appliedKey;
     private bool _hasPlaced;
+    private bool _loggedHung;
     private int _lastX = int.MinValue;
     private int _lastY;
     private int _lastPhysW;
@@ -35,12 +36,48 @@ internal sealed class TaskbarEmbedder
 
     public void RefreshHandles()
     {
-        _hTaskbar = TaskbarNative.FindWindow("Shell_TrayWnd", null);
+        var taskbar = TaskbarNative.FindWindow("Shell_TrayWnd", null);
+        // GetWindowRect / SetParent send messages into explorer. If the shell is
+        // already wedged, joining that wait freezes this process too — and because
+        // the metrics window is a child of the taskbar, explorer then waits on us.
+        if (taskbar != 0 && TaskbarNative.IsHungAppWindow(taskbar))
+        {
+            if (!_loggedHung)
+            {
+                _loggedHung = true;
+                Diag.Log("metrics-bar", "taskbar is not responding; leaving it alone");
+            }
+            return;
+        }
+
+        _loggedHung = false;
+        if (taskbar != _hTaskbar)
+            ResetPlacementBasis();
+        _hTaskbar = taskbar;
         _hTray = _hTaskbar != 0
             ? TaskbarNative.FindWindowEx(_hTaskbar, 0, "TrayNotifyWnd", null)
             : 0;
         UpdateTaskbarRect();
         UpdateTheme();
+    }
+
+    /// <summary>Drop cached shell HWNDs after Explorer rebuilds the taskbar.</summary>
+    public void ForgetShell()
+    {
+        _hTaskbar = 0;
+        _hTray = 0;
+        _layerReady = false;
+        _loggedHung = false;
+        ResetPlacementBasis();
+    }
+
+    public bool ShellResponsive()
+    {
+        if (_hTaskbar == 0 || !TaskbarNative.IsWindow(_hTaskbar))
+            RefreshHandles();
+        return _hTaskbar != 0
+            && TaskbarNative.IsWindow(_hTaskbar)
+            && !TaskbarNative.IsHungAppWindow(_hTaskbar);
     }
 
     public void UpdateTaskbarRect()
@@ -128,8 +165,7 @@ internal sealed class TaskbarEmbedder
 
     public bool Attach(MetricsBarForm form)
     {
-        if (_hTaskbar == 0) RefreshHandles();
-        if (_hTaskbar == 0 || !form.IsHandleCreated) return false;
+        if (!ShellResponsive() || !form.IsHandleCreated) return false;
         if (TaskbarNative.GetParent(form.Handle) == _hTaskbar) return true;
 
         TaskbarNative.SetParent(form.Handle, _hTaskbar);
@@ -171,9 +207,7 @@ internal sealed class TaskbarEmbedder
     /// </summary>
     public bool Place(MetricsBarForm form, int clientWidth, int clientHeight)
     {
-        if (!form.IsHandleCreated) return false;
-        if (_hTaskbar == 0) RefreshHandles();
-        if (_hTaskbar == 0) return false;
+        if (!form.IsHandleCreated || !ShellResponsive()) return false;
         if (TaskbarNative.GetParent(form.Handle) != _hTaskbar)
             Attach(form);
         if (_basisParent != _hTaskbar)
@@ -186,7 +220,8 @@ internal sealed class TaskbarEmbedder
 
         if (!TryClientOrigin(physW, out var x, out var y))
             return false;
-        if (x < 0) x = 0;
+        if (!TryClampChild(x, y, physW, physH, out x, out y, out physW, out physH))
+            return false;
 
         // Same HWND rectangle as last time: SetWindowPos would only flash.
         if (_hasPlaced && x == _lastX && y == _lastY && physW == _lastPhysW && physH == _lastPhysH)
@@ -200,13 +235,78 @@ internal sealed class TaskbarEmbedder
         _lastY = y;
         _lastPhysW = physW;
         _lastPhysH = physH;
-        _basisPhysW = physW;
-        _basisPhysH = physH;
-        _basisClientW = Math.Max(1, form.ClientSize.Width);
-        _basisClientH = Math.Max(1, form.ClientSize.Height);
-        _basisParent = _hTaskbar;
+        RememberBasis(form, physW, physH);
         _hasPlaced = true;
         return true;
+    }
+
+    /// <summary>
+    /// Keeps the child inside the taskbar and to the left of the clock/tray.
+    /// The color-key window used to grow with a bad DPI ratio until it punched
+    /// the taskbar out, which looks like the taskbar disappeared.
+    /// </summary>
+    private bool TryClampChild(
+        int x, int y, int width, int height,
+        out int cx, out int cy, out int cw, out int ch)
+    {
+        cx = cy = cw = ch = 0;
+        if (!TaskbarNative.GetWindowRect(_hTaskbar, out var band)) return false;
+        var parentW = band.right - band.left;
+        var parentH = band.bottom - band.top;
+        if (parentW < 16 || parentH < 16) return false;
+
+        var trayLeft = parentW;
+        if (_hTray != 0 && TaskbarNative.GetWindowRect(_hTray, out var tray))
+        {
+            var dpi = Math.Max(96, GetTaskbarDpi());
+            var gap = Math.Max(4, dpi * 6 / 96);
+            trayLeft = tray.left - gap - band.left;
+        }
+
+        // Cap the bar to the visible band, but keep the full shell window as the
+        // box. Clamping against the band height alone pulls a bottom-aligned bar
+        // up to y=0, into the part of Shell_TrayWnd that is not the taskbar.
+        if (_taskbarHeight > 0 && height > _taskbarHeight) height = _taskbarHeight;
+        return TryClampChild(x, y, width, height, parentW, parentH, trayLeft, out cx, out cy, out cw, out ch);
+    }
+
+    internal static bool TryClampChild(
+        int x, int y, int width, int height,
+        int parentWidth, int parentHeight, int trayLeft,
+        out int cx, out int cy, out int cw, out int ch)
+    {
+        cx = cy = cw = ch = 0;
+        if (parentWidth < 16 || parentHeight < 16) return false;
+        cw = Math.Clamp(Math.Max(8, width), 8, parentWidth);
+        ch = Math.Clamp(Math.Max(16, height), 16, parentHeight);
+        var limit = trayLeft > 24 ? Math.Min(parentWidth, trayLeft) : parentWidth;
+        if (limit < 8) return false;
+        if (cw > limit) cw = limit;
+        cx = x;
+        if (cx + cw > limit) cx = limit - cw;
+        if (cx < 0) cx = 0;
+        if (cx + cw > parentWidth) cw = Math.Max(8, parentWidth - cx);
+        cy = y < 0 ? 0 : y;
+        if (cy + ch > parentHeight) cy = Math.Max(0, parentHeight - ch);
+        if (cy + ch > parentHeight) ch = Math.Max(16, parentHeight - cy);
+        return cw >= 8 && ch >= 16 && cx + cw <= parentWidth;
+    }
+
+    private void RememberBasis(MetricsBarForm form, int physW, int physH)
+    {
+        var clientW = Math.Max(1, form.ClientSize.Width);
+        var clientH = Math.Max(1, form.ClientSize.Height);
+        // ClientSize can still be the previous frame (or 1px) when this runs.
+        // Learning a scale from that makes the next placement larger, forever.
+        if (clientW <= 8 || clientH <= 8) return;
+        var ratioW = physW / (double)clientW;
+        var ratioH = physH / (double)clientH;
+        if (ratioW is < 0.5 or > 3 || ratioH is < 0.5 or > 3) return;
+        _basisPhysW = physW;
+        _basisPhysH = physH;
+        _basisClientW = clientW;
+        _basisClientH = clientH;
+        _basisParent = _hTaskbar;
     }
 
     private void ResetPlacementBasis()
@@ -221,7 +321,11 @@ internal sealed class TaskbarEmbedder
     private static int ToPhysical(int wantClient, int basisClient, int basisPhys)
     {
         if (basisClient > 8 && basisPhys > 8)
-            return Math.Max(1, (int)Math.Round(wantClient * (basisPhys / (double)basisClient)));
+        {
+            var ratio = basisPhys / (double)basisClient;
+            if (ratio is >= 0.5 and <= 3)
+                return Math.Max(1, (int)Math.Round(wantClient * ratio));
+        }
         return Math.Max(1, wantClient);
     }
 
@@ -252,6 +356,8 @@ internal sealed class TaskbarEmbedder
     public void Detach(MetricsBarForm form)
     {
         if (!form.IsHandleCreated) return;
+        if (_hTaskbar != 0 && TaskbarNative.IsWindow(_hTaskbar) && TaskbarNative.IsHungAppWindow(_hTaskbar))
+            return;
         TaskbarNative.SetParent(form.Handle, 0);
     }
 

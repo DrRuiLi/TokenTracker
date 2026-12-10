@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -26,7 +27,10 @@ internal sealed class MetricsBarPoller : IDisposable
 
     public MetricsBarPoller()
     {
-        _timer.Tick += (_, _) => _ = PollAsync();
+        // The timer ticks on the UI thread. Sampling (WMI, performance counters)
+        // must not start there: a slow read used to freeze the tray, and the
+        // taskbar child then froze Explorer with it.
+        _timer.Tick += (_, _) => RequestPoll();
     }
 
     public IReadOnlyDictionary<string, double?> Current => _values;
@@ -37,7 +41,7 @@ internal sealed class MetricsBarPoller : IDisposable
         _timer.Interval = Math.Clamp(settings.RefreshMs, 500, 10_000);
         if (settings.Enabled) _timer.Start();
         else _timer.Stop();
-        _ = PollAsync();
+        RequestPoll();
     }
 
     public void Dispose()
@@ -47,9 +51,14 @@ internal sealed class MetricsBarPoller : IDisposable
         _fallback.Dispose();
     }
 
+    private void RequestPoll()
+    {
+        if (Interlocked.CompareExchange(ref _polling, 1, 0) != 0) return;
+        _ = Task.Run(PollAsync);
+    }
+
     private async Task PollAsync()
     {
-        if (Interlocked.Exchange(ref _polling, 1) == 1) return;
         try
         {
             var port = _settings.TrccPort;
@@ -66,7 +75,7 @@ internal sealed class MetricsBarPoller : IDisposable
                         return;
                     }
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
                 {
                     // Sidecar is down or slow. The local sampler covers CPU, memory, and rates.
                 }
@@ -79,6 +88,12 @@ internal sealed class MetricsBarPoller : IDisposable
             }
 
             Publish(_fallback.Sample().ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal));
+        }
+        catch (Exception ex)
+        {
+            // The tick used to discard this task. A connection reset then surfaced
+            // later as an unobserved exception on the finalizer thread.
+            Diag.Log("metrics-bar", $"poll failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {

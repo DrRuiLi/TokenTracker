@@ -8,6 +8,7 @@ internal sealed class WebViewActivity : IDisposable
     private readonly Func<Task<bool>> _suspend;
     private readonly Action<string> _log;
     private bool _shouldRun;
+    private int _epoch;
     private Task? _suspensionTask;
     private bool _disposed;
 
@@ -25,25 +26,34 @@ internal sealed class WebViewActivity : IDisposable
     public void Update(bool visible, bool keepRunning = false)
     {
         if (_disposed) return;
+        var epoch = ++_epoch;
         _shouldRun = visible || keepRunning;
         try
         {
             _setVisible(visible);
             if (_shouldRun) _resume();
-            else if (_suspensionTask is not { IsCompleted: false }) _suspensionTask = SuspendAsync();
+            else if (_suspensionTask is not { IsCompleted: false }) _suspensionTask = SuspendAsync(epoch);
         }
         catch (Exception ex) { _log($"webview activity update failed: {ex.Message}"); }
     }
 
-    private async Task SuspendAsync()
+    private async Task SuspendAsync(int epoch)
     {
         try
         {
             // Allow WPF's Visibility change to reach the composition controller.
             await Task.Yield();
-            if (_disposed || _shouldRun) return;
+            if (_disposed || epoch != _epoch || _shouldRun) return;
             var suspended = await _suspend();
-            if (!_disposed) _log($"hidden webview suspended={suspended}");
+            // Show() can win while TrySuspendAsync is still completing. A stale
+            // suspend used to leave the page asleep inside a window the user
+            // could not see and could not find on the taskbar.
+            if (_disposed || epoch != _epoch || _shouldRun)
+            {
+                if (!_disposed && _shouldRun) Resume();
+                return;
+            }
+            _log($"hidden webview suspended={suspended}");
         }
         catch (Exception ex)
         {
@@ -51,14 +61,14 @@ internal sealed class WebViewActivity : IDisposable
         }
         finally
         {
-            // A suspend can finish after a tray click or OAuth has reopened the
-            // document. Never leave that document sleeping.
-            if (!_disposed && _shouldRun)
-            {
-                try { _resume(); }
-                catch (Exception ex) { _log($"webview resume failed: {ex.Message}"); }
-            }
+            if (!_disposed && _shouldRun) Resume();
         }
+    }
+
+    private void Resume()
+    {
+        try { _resume(); }
+        catch (Exception ex) { _log($"webview resume failed: {ex.Message}"); }
     }
 
     public void Dispose() => _disposed = true;

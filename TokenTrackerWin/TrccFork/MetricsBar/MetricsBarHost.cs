@@ -144,9 +144,34 @@ internal sealed class MetricsBarHost : IDisposable
 
     private void MaintainTaskbarEmbed()
     {
-        if (_form is null || !_form.Visible || !_settings.Enabled) return;
+        if (!_settings.Enabled) return;
+        if (_form is null || _form.IsDisposed || !_form.IsHandleCreated)
+        {
+            // Explorer restarts destroy a window that was parented to the old
+            // taskbar. Recreate it against the new one instead of calling into
+            // a dead HWND (that call is what takes the new taskbar down).
+            RecreateForm();
+            return;
+        }
+        if (!_form.Visible) return;
         if (_form.MaintainEmbed())
             RefreshForm();
+    }
+
+    public void OnShellRestart() => _postToUi(RecreateForm);
+
+    private void RecreateForm()
+    {
+        _taskbarTimer.Stop();
+        if (_form is not null)
+        {
+            try { _embedder.Detach(_form); } catch { /* handle already gone */ }
+            try { _form.Close(); } catch { /* already destroyed with the taskbar */ }
+            _form.Dispose();
+            _form = null;
+        }
+        _embedder.ForgetShell();
+        if (_settings.Enabled) EnsureFormVisible();
     }
 
     private void RefreshForm()

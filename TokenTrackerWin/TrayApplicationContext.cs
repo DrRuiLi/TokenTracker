@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
 using Microsoft.Win32;
+using TokenTrackerWin.TrccFork;
 using TokenTrackerWin.TrccFork.MetricsBar;
 
 namespace TokenTrackerWin;
@@ -29,6 +30,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     #region TRCC fork: metrics bar
     private MetricsBarHost? _metricsBarHost;
+    private ShellRestartListener? _shellRestart;
     #endregion
 
     private readonly ContextMenuStrip _menu;
@@ -240,10 +242,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
             ContextMenuStrip = _menu,
         };
         // Left-click toggles the dashboard, matching the macOS popover.
+        // Only hide when this window is the one in front. A long-lived hide used
+        // to leave it "visible" to WPF with no taskbar button, so the next click
+        // hid it again and the user could not get it back.
         _trayIcon.MouseClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) ToggleDashboard();
+            if (e.Button == MouseButtons.Left) ShowOrHideDashboard();
         };
+        _shellRestart = new ShellRestartListener(OnShellRestart);
 
         _server.StatusChanged += OnServerStatusChanged;
         _server.SyncStarted += OnSyncStarted;
@@ -486,10 +492,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _dashboard!.ShowDashboard();
     });
 
+    private void ShowOrHideDashboard()
+    {
+        EnsureDashboard();
+        if (IsDashboardOpen() && DashboardPresenter.IsForeground(_dashboard!))
+            _dashboard!.ToggleDashboard();
+        else
+            OpenDashboard();
+    }
+
     private void ToggleDashboard()
     {
         EnsureDashboard();
         _dashboard!.ToggleDashboard();
+    }
+
+    private void OnShellRestart()
+    {
+        Diag.Log("program", "explorer taskbar recreated");
+        var icon = LoadTrayIcon();
+        var old = _trayIcon.Icon;
+        _trayIcon.Icon = icon;
+        old?.Dispose();
+        _trayIcon.Visible = false;
+        _trayIcon.Visible = true;
+        _metricsBarHost?.OnShellRestart();
     }
 
     private void TogglePet()
@@ -1267,6 +1294,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _petWindow?.Shutdown();
             _quotaWindow?.Shutdown();
             _metricsBarHost?.Dispose();
+            _shellRestart?.Dispose();
         }
         base.Dispose(disposing);
     }

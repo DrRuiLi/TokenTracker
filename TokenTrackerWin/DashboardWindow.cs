@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Shell;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using TokenTrackerWin.TrccFork;
 
 namespace TokenTrackerWin;
 
@@ -1081,12 +1082,11 @@ internal sealed class DashboardWindow : Window
     /// <summary>Show the dashboard, bringing an already-open window to the front.</summary>
     public void ShowDashboard()
     {
-        if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
-        // Nudge to the foreground without leaving the window pinned topmost.
-        Topmost = true;
-        Topmost = false;
+        var hidden = !IsVisible || WindowState == WindowState.Minimized;
+        // Hide() on a borderless window drops the taskbar button. After a long
+        // run the next Show() can come back off-screen with the page still asleep.
+        DashboardPresenter.Present(this, restoreTaskbarButton: hidden);
+        UpdateWebViewActivity();
     }
 
     /// <summary>Toggle visibility — used by the tray left-click (popover-like).</summary>
