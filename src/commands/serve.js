@@ -311,6 +311,9 @@ async function cmdServe(argv) {
 
   await maybeShowStarCta({ trackerDir });
 
+  // Opt-in Ollama usage proxy (`tracker ollama-proxy enable`); idle until enabled.
+  const ollamaProxy = startConfiguredOllamaProxy(trackerDir);
+
   // The Windows desktop app keeps this server alive even when the dashboard
   // window is closed. Provider hooks are the fast path, but they can be removed
   // by a tool update or skipped by a provider. Scan every local source once a
@@ -349,6 +352,7 @@ async function cmdServe(argv) {
     trccSidecar?.stop();
     grokBillingRefreshLoop?.stop();
     nativeBackgroundSync?.stop();
+    ollamaProxy?.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000);
   };
@@ -702,6 +706,24 @@ async function ensurePortFree(
     } catch (_e) {}
   }
   await new Promise((r) => setTimeout(r, 500));
+}
+
+function startConfiguredOllamaProxy(trackerDir) {
+  const { readOllamaProxyConfig, startOllamaProxy } = require("../lib/ollama-proxy");
+  const config = readOllamaProxyConfig(trackerDir);
+  try {
+    // Binds nothing while disabled; the config is re-read so enable/disable
+    // apply to this running server without a restart.
+    return startOllamaProxy({
+      trackerDir,
+      upstream: config.upstream,
+      isEnabled: () => readOllamaProxyConfig(trackerDir).enabled,
+      log: (line) => process.stdout.write(`${line}\n`),
+    });
+  } catch (e) {
+    process.stdout.write(`Ollama proxy warning: ${e?.message || e}\n`);
+    return null;
+  }
 }
 
 function isApiPath(pathname) {

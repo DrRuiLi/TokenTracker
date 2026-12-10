@@ -2418,7 +2418,12 @@ function createLocalApiHandler({ queuePath, serverVersion = null, trackerDataDir
         "X-Content-Type-Options": "nosniff",
       });
       if (method === "HEAD") res.end();
-      else fs.createReadStream(pet.spritesheetPath).pipe(res);
+      else {
+        // An unhandled "error" event on the source stream would crash the process.
+        const stream = fs.createReadStream(pet.spritesheetPath);
+        stream.on("error", (error) => res.destroy(error));
+        stream.pipe(res);
+      }
       return true;
     }
 
@@ -3606,6 +3611,12 @@ function createLocalApiHandler({ queuePath, serverVersion = null, trackerDataDir
     }
 
     // --- user-status (stub) ---
+    // Live "agent is working" state for the web pet (Windows/Linux hosts).
+    if (p === "/functions/tokentracker-agent-activity") {
+      json(res, require("./agent-activity").readAgentActivitySummary(trackerDataDir));
+      return true;
+    }
+
     if (p === "/functions/tokentracker-user-status") {
       json(res, {
         user_id: "local-user", email: "local@localhost", name: "Local User", is_public: false,
