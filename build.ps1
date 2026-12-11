@@ -104,6 +104,10 @@ Invoke-Checked {
 }
 Copy-Item (Join-Path $Root 'TokenTrackerWin\EmbeddedServer') (Join-Path $publish 'EmbeddedServer') -Recurse -Force
 Copy-Item (Join-Path $Root 'trcc\dist\trcc-token-dash') (Join-Path $publish 'trcc') -Recurse -Force
+# Node starts the side screen only after it can require this file. PyInstaller
+# also nests a copy under _internal; the loose copy matches the path the
+# sidecar has always checked first.
+Copy-Item (Join-Path $Root 'trcc\panel-probe.js') (Join-Path $publish 'trcc\panel-probe.js') -Force
 
 $required = @(
     'TokenTracker.exe',
@@ -114,6 +118,8 @@ $required = @(
     'EmbeddedServer\tokentracker\dashboard\dist\pet.html',
     'EmbeddedServer\tokentracker\dashboard\dist\quota.html',
     'trcc\trcc-token-dash.exe',
+    'trcc\panel-probe.js',
+    'trcc\_internal\panel-probe.js',
     'trcc\_internal\lhm\LibreHardwareMonitorLib.dll',
     'trcc\_internal\libusb-1.0.dll'
 )

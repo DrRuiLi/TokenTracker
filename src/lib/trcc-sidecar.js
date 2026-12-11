@@ -112,9 +112,13 @@ function startTrccSidecar(opts = {}) {
   }
   // #region TRCC fork: side screen presence
   const probeName = "panel-probe.js";
+  // Dev tree keeps the probe at <repo>/trcc. The installer used to look only
+  // at {app}\trcc\panel-probe.js, but PyInstaller 6 stores datas in
+  // {app}\trcc\_internal, so the host stayed off after every packaged launch.
   const probeFile = [
     path.resolve(__dirname, "..", "..", "trcc", probeName),
     path.resolve(__dirname, "..", "..", "..", "..", "trcc", probeName),
+    path.resolve(__dirname, "..", "..", "..", "..", "trcc", "_internal", probeName),
   ].find((file) => exists(file));
   if (!probeFile) {
     log("[trcc] side screen probe missing; host stays off\n");
