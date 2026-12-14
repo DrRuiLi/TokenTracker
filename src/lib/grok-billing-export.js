@@ -408,19 +408,84 @@ function startOffscreenWatch(rootPid, profileDir) {
   );
 }
 
+const PREFERENCES_BACKUP_NAME = "Preferences.tokentracker-bak";
+
+function readPreferencesObject(filePath) {
+  try {
+    const data = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+// Edge replaces Preferences by writing Preferences<guid>.tmp and then renaming.
+// taskkill during that replace deletes the real file and leaves the tmp, so the
+// next refresh must put a valid file back before it decides the profile is logged out.
+function recoverPreferencesFile(profileDir) {
+  const dir = path.join(profileDir, "Default");
+  const prefsPath = path.join(dir, "Preferences");
+  if (readPreferencesObject(prefsPath)) return true;
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return false;
+  }
+  const candidates = [];
+  for (const name of names) {
+    if (!/^Preferences.+\.tmp$/i.test(name)) continue;
+    const full = path.join(dir, name);
+    let mtimeMs = 0;
+    try {
+      mtimeMs = fs.statSync(full).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (!readPreferencesObject(full)) continue;
+    candidates.push({ full, mtimeMs });
+  }
+  const backup = path.join(dir, PREFERENCES_BACKUP_NAME);
+  if (readPreferencesObject(backup)) {
+    let mtimeMs = 0;
+    try {
+      mtimeMs = fs.statSync(backup).mtimeMs;
+    } catch {
+      mtimeMs = 0;
+    }
+    candidates.push({ full: backup, mtimeMs });
+  }
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const candidate of candidates) {
+    try {
+      fs.copyFileSync(candidate.full, prefsPath);
+    } catch {
+      continue;
+    }
+    if (readPreferencesObject(prefsPath)) return true;
+  }
+  return false;
+}
+
 async function setDownloadDir(profileDir, destDir) {
   const prefsPath = path.join(profileDir, "Default", "Preferences");
-  if (!fs.existsSync(prefsPath)) {
+  if (!recoverPreferencesFile(profileDir)) {
     throw new GrokBillingError(
       "专用 Edge 还没有登录，请运行 scripts/open-grok-login.bat 或在 TokenTracker 中登录 X 订阅用量",
     );
   }
-  const prefs = JSON.parse(await fsp.readFile(prefsPath, "utf8"));
+  const prefs = readPreferencesObject(prefsPath);
   prefs.download = prefs.download || {};
   prefs.download.default_directory = destDir;
   prefs.download.prompt_for_download = false;
   prefs.download.directory_upgrade = true;
   await fsp.writeFile(prefsPath, JSON.stringify(prefs), "utf8");
+  try {
+    await fsp.copyFile(prefsPath, path.join(profileDir, "Default", PREFERENCES_BACKUP_NAME));
+  } catch {
+    /* The live Preferences file is enough for this download. */
+  }
 }
 
 async function waitCsv(destDir, startedMs, timeoutMs) {
@@ -533,6 +598,7 @@ async function downloadCsv({
         /* ignore */
       }
       await killBillingBrowsers(profileDir);
+      recoverPreferencesFile(profileDir);
     }
   } catch (error) {
     if (error?.code === "timeout") {
@@ -688,6 +754,7 @@ module.exports = {
   mergeStore,
   readStore,
   downloadCsv,
+  recoverPreferencesFile,
   challengeVisitedSince,
   refreshGrokBillingExport,
   getGrokBillingRefreshState,

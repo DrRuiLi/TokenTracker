@@ -10,6 +10,7 @@ const {
   getGrokBillingRefreshState,
   recordRefreshFailure,
   recordRefreshSuccess,
+  recoverPreferencesFile,
   isBillingDownloadCommand,
   isHeadlessCommand,
   mergeStore,
@@ -163,4 +164,49 @@ test("resolveGrokBillingPath sits beside the queue", () => {
     resolveGrokBillingPath(queuePath),
     path.join("C:", "x", ".tokentracker", "tracker", "grok-billing.jsonl"),
   );
+});
+
+test("recoverPreferencesFile restores an interrupted Edge Preferences replace", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tt-prefs-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "Default");
+  fs.mkdirSync(dir);
+  const tmpName = "Preferencesd7e1cb4e-0fa3-4c53-88c2-be97bea85d06.tmp";
+  fs.writeFileSync(
+    path.join(dir, tmpName),
+    JSON.stringify({ download: { default_directory: "C:\\dl" } }),
+  );
+  assert.equal(recoverPreferencesFile(root), true);
+  const restored = JSON.parse(fs.readFileSync(path.join(dir, "Preferences"), "utf8"));
+  assert.equal(restored.download.default_directory, "C:\\dl");
+});
+
+test("recoverPreferencesFile keeps a valid Preferences file", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tt-prefs-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "Default");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "Preferences"), JSON.stringify({ download: { default_directory: "keep" } }));
+  fs.writeFileSync(
+    path.join(dir, "Preferencesaaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.tmp"),
+    JSON.stringify({ download: { default_directory: "tmp" } }),
+  );
+  assert.equal(recoverPreferencesFile(root), true);
+  const kept = JSON.parse(fs.readFileSync(path.join(dir, "Preferences"), "utf8"));
+  assert.equal(kept.download.default_directory, "keep");
+});
+
+test("recoverPreferencesFile falls back to the tokentracker backup", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tt-prefs-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "Default");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "Preferencesaaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.tmp"), "{");
+  fs.writeFileSync(
+    path.join(dir, "Preferences.tokentracker-bak"),
+    JSON.stringify({ download: { default_directory: "bak" } }),
+  );
+  assert.equal(recoverPreferencesFile(root), true);
+  const restored = JSON.parse(fs.readFileSync(path.join(dir, "Preferences"), "utf8"));
+  assert.equal(restored.download.default_directory, "bak");
 });
