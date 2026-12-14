@@ -1,6 +1,7 @@
+import { GlassActions, TabList, Tab } from "../../components/GlassControls.jsx";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ChevronDown, Info, Loader2, RefreshCw, SquareArrowOutUpRight } from "lucide-react";
+import { CalendarDays, ChevronDown, Info, Loader2, RefreshCw, SquareArrowOutUpRight } from "lucide-react";
 
 // Solid (fill-based) monochrome all-tools mark — matches the fill-based
 // mono provider icons, unlike lucide's stroke-only Layers3. Drawn bold and
@@ -173,34 +174,24 @@ function getPeriodLabel(key) {
 }
 
 // Refresh button with rotation animation
-function RefreshButton({ loading, onClick }) {
+function RefreshIcon({ loading }) {
   const shouldReduceMotion = useReducedMotion();
-
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      disabled={loading}
-      onClick={onClick}
-      aria-label={copy("usage.button.refresh")}
-      className="w-8 p-0"
+    <motion.span
+      aria-hidden="true"
+      animate={loading ? { rotate: 360 } : { rotate: 0 }}
+      transition={
+        loading && !shouldReduceMotion
+          ? { duration: 1, repeat: Infinity, ease: "linear" }
+          : { duration: 0.3 }
+      }
+      style={{ display: "inline-flex" }}
     >
-      <motion.span
-        aria-hidden="true"
-        animate={loading ? { rotate: 360 } : { rotate: 0 }}
-        transition={
-          loading && !shouldReduceMotion
-            ? { duration: 1, repeat: Infinity, ease: "linear" }
-            : { duration: 0.3 }
-        }
-        style={{ display: "inline-flex" }}
-      >
-        {/* Real arc geometry: the previous "↻" text glyph is a non-circular,
-            font-dependent shape whose glyph-box center sits off the arc's
-            visual center, so the spin wobbled instead of reading as a circle. */}
-        <RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />
-      </motion.span>
-    </Button>
+      {/* Real arc geometry: the previous "↻" text glyph is a non-circular,
+          font-dependent shape whose glyph-box center sits off the arc's
+          visual center, so the spin wobbled instead of reading as a circle. */}
+      <RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />
+    </motion.span>
   );
 }
 
@@ -266,6 +257,9 @@ export function UsageOverview({
   selectedDevice = "",
   dataRevision = 0,
   onDeviceChange,
+  profileOptions = [],
+  selectedProfile = "",
+  onProfileChange,
   accountView = false,
   accountScopeSwitchable = false,
 }) {
@@ -322,13 +316,15 @@ export function UsageOverview({
   const gradientTo = isDark ? "rgba(10,10,10,0)" : "rgba(255,255,255,0)";
 
   const showSummarySkeleton = summaryLoading && !hasSummary;
+  // Only offered when a provider was split into profiles: one option is "All".
+  const showProfileSelect = profileOptions.length > 1;
   const showProviderSkeleton = providersLoading && !fleetData.some(hasProviderModels);
 
   // A new time/device scope collapses back to the card grid — drill-down
   // stays an explicit user action rather than a forced default.
   useEffect(() => {
     setExpandedProvider(null);
-  }, [period, from, to, selectedDevice, dataRevision]);
+  }, [period, from, to, selectedDevice, selectedProfile, dataRevision]);
 
   const handleTablistKeyDown = (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -410,8 +406,8 @@ export function UsageOverview({
         ) : null}
         {/* Header: Period Tabs + Refresh. Tabs are a single horizontal-scroll
             strip (never wrap into stacked rows); actions stay pinned right. */}
-        <div className="flex items-center gap-2 mb-6">
-          <div ref={tablistRef} role="tablist" aria-label={copy("usage.overview.tablist_aria")} onKeyDown={handleTablistKeyDown} className="flex flex-1 min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="tt-period-row flex items-center gap-2 mb-6">
+          <TabList value={period} ref={tablistRef} role="tablist" aria-label={copy("usage.overview.tablist_aria")} onKeyDown={handleTablistKeyDown} className="tt-period-tabs flex flex-1 min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {tabs.map((p) => {
               const isActive = period === p.key;
               const tabClass = `shrink-0 whitespace-nowrap text-xs font-medium px-3 py-1.5 rounded-md transition-colors ${
@@ -436,8 +432,9 @@ export function UsageOverview({
                   >
                     <Popover.Trigger
                       render={
-                        <button
+                        <Tab
                           role="tab"
+                          aria-label={customLabel}
                           aria-selected={isActive}
                           tabIndex={isActive ? 0 : -1}
                           type="button"
@@ -445,7 +442,8 @@ export function UsageOverview({
                         />
                       }
                     >
-                      {customLabel}
+                      <CalendarDays className="tt-period-calendar" size={14} aria-hidden />
+                      <span className="tt-period-custom">{customLabel}</span>
                     </Popover.Trigger>
                     <Popover.Portal>
                       <Popover.Positioner sideOffset={8} side="bottom" align="start" className="!z-[9999]">
@@ -464,7 +462,7 @@ export function UsageOverview({
               }
 
               return (
-                <button
+                <Tab
                   key={p.key}
                   role="tab"
                   aria-selected={isActive}
@@ -474,11 +472,11 @@ export function UsageOverview({
                   onClick={() => onPeriodChange?.(p.key)}
                 >
                   {p.label}
-                </button>
+                </Tab>
               );
             })}
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          </TabList>
+          <div className="tt-period-actions flex items-center gap-1.5 shrink-0">
             {/* Data-scope labeling (issue 979 / unify with device filter):
                 When both local and account scopes are live, DashboardPage folds
                 This device / Account-wide into the device Select below — no
@@ -507,20 +505,47 @@ export function UsageOverview({
                 className="h-8 px-3 text-xs font-medium rounded-md border-oai-gray-300 dark:border-oai-gray-700 bg-oai-white dark:bg-oai-gray-900 text-oai-black dark:text-oai-white hover:border-oai-brand hover:text-oai-brand hover:[&_svg]:text-oai-brand transition-colors duration-200"
               />
             ) : null}
-            {onOpenShare ? (
-              <button
-                type="button"
-                onClick={onOpenShare}
-                aria-label={copy("share.button.aria")}
-                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-oai-gray-300 dark:border-oai-gray-700 bg-oai-white dark:bg-oai-gray-900 text-oai-black dark:text-oai-white hover:border-oai-brand hover:text-oai-brand transition-colors duration-200"
-              >
-                <SquareArrowOutUpRight className="h-3.5 w-3.5" strokeWidth={2} />
-                {copy("share.button.label")}
-              </button>
+            {showProfileSelect ? (
+              <Select
+                value={selectedProfile}
+                onValueChange={onProfileChange}
+                options={profileOptions}
+                ariaLabel={copy("dashboard.profile_filter.aria")}
+                matchTriggerWidth
+                className="h-8 px-3 text-xs font-medium rounded-md border-oai-gray-300 dark:border-oai-gray-700 bg-oai-white dark:bg-oai-gray-900 text-oai-black dark:text-oai-white hover:border-oai-brand hover:text-oai-brand hover:[&_svg]:text-oai-brand transition-colors duration-200"
+              />
             ) : null}
-            {onRefresh && (
-              <RefreshButton loading={loading} onClick={onRefresh} />
-            )}
+            <GlassActions
+              label={copy("nav.usage")}
+              actions={[
+                onOpenShare && {
+                  key: "share", label: copy("share.button.aria"), onClick: onOpenShare,
+                  className: "max-sm:!px-0",
+                  content: <><SquareArrowOutUpRight aria-hidden /><span className="tt-share-label hidden sm:inline">{copy("share.button.label")}</span></>,
+                },
+                onRefresh && {
+                  key: "refresh", label: copy("usage.button.refresh"), onClick: onRefresh,
+                  className: "!px-0", disabled: loading, content: <RefreshIcon loading={loading} />,
+                },
+              ]}
+            >
+              {onOpenShare ? (
+                <button
+                  type="button"
+                  onClick={onOpenShare}
+                  aria-label={copy("share.button.aria")}
+                  className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-oai-gray-300 dark:border-oai-gray-700 bg-oai-white dark:bg-oai-gray-900 text-oai-black dark:text-oai-white hover:border-oai-brand hover:text-oai-brand transition-colors duration-200"
+                >
+                  <SquareArrowOutUpRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  {copy("share.button.label")}
+                </button>
+              ) : null}
+              {onRefresh && (
+                <Button variant="secondary" size="sm" disabled={loading} onClick={onRefresh} aria-label={copy("usage.button.refresh")} className="w-8 p-0">
+                  <RefreshIcon loading={loading} />
+                </Button>
+              )}
+            </GlassActions>
           </div>
         </div>
 

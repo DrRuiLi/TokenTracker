@@ -1,4 +1,6 @@
+import { Control } from "../ui/components/GlassControls.jsx";
 import React, { useMemo } from "react";
+import { RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useInsforgeAuth } from "../contexts/InsforgeAuthContext.jsx";
 import { useLoginModal } from "../contexts/LoginModalContext.jsx";
@@ -56,7 +58,7 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
   // Subscribe to locale so labels re-render on language switch.
   useLocale();
   const isSidebar = variant === "sidebar";
-  const { enabled, loading, signedIn, user, displayName } = useInsforgeAuth();
+  const { enabled, loading, reconnecting, retryRestore, signedIn, user, displayName } = useInsforgeAuth();
   const billing = useCloudAccount({ enabled: isSidebar && enabled && !loading && signedIn && isOfficialInsforgeInstance() });
   const proActive = isSidebar && !billing.error && isCurrentProAccount(billing.account);
   const { openLoginModal } = useLoginModal();
@@ -71,6 +73,17 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
 
   if (!enabled) return null;
 
+  if (reconnecting) {
+    return (
+      <button type="button" onClick={retryRestore} aria-label={copy("auth.reconnect.retry")}
+        title={copy("auth.reconnect.retry")}
+        className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-oai-gray-500 hover:text-oai-black dark:hover:text-white", className)}>
+        <RefreshCw size={15} aria-hidden />
+        {!collapsed && <span role="status">{copy("auth.reconnect.pending")}</span>}
+      </button>
+    );
+  }
+
   if (loading) {
     return (
       <div
@@ -83,7 +96,7 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
   if (!signedIn) {
     if (isSidebar) {
       return (
-        <button
+        <Control
           type="button"
           onClick={() => { openLoginModal(); onAfterAction?.(); }}
           className={cn(
@@ -104,11 +117,11 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
             />
           </span>
           {!collapsed && <span className="truncate flex-1 text-left">{copy("header.auth.sign_in_aria")}</span>}
-        </button>
+        </Control>
       );
     }
     return (
-      <button
+      <Control material="tinted"
         type="button"
         onClick={openLoginModal}
         className={cn(
@@ -118,7 +131,7 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
         aria-label={copy("header.auth.sign_in_aria")}
       >
         {copy("header.auth.sign_in_aria")}
-      </button>
+      </Control>
     );
   }
 
@@ -134,7 +147,7 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
         className,
       )}
     >
-      <button
+      <Control
         type="button"
         onClick={handleClick}
         className={cn(
@@ -213,7 +226,7 @@ export function InsforgeUserHeaderControls({ className, variant = "header", coll
           </span>
         )}
         {proActive && !collapsed && <span aria-hidden title={copy("leaderboard.pro.badge_aria")} className="leaderboard-pro-badge shrink-0">{copy("leaderboard.pro.badge")}</span>}
-      </button>
+      </Control>
     </div>
   );
 }

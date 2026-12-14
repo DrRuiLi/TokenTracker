@@ -7,7 +7,9 @@ import { copy } from "./lib/copy";
 import { ThemeProvider } from "./ui/foundation/ThemeProvider.jsx";
 import { useInsforgeAuth } from "./contexts/InsforgeAuthContext.jsx";
 import { LoginModalProvider } from "./contexts/LoginModalContext.jsx";
+import { cloudLoginNextPath } from "./lib/login-return-path.js";
 import { getBackendBaseUrl, getLeaderboardBaseUrl } from "./lib/config";
+import { isLocalDashboardHost } from "./lib/host-mode";
 import { isMockEnabled } from "./lib/mock-mode";
 import { isScreenshotModeEnabled } from "./lib/screenshot-mode";
 import { useCloudUsageSync } from "./hooks/use-cloud-usage-sync";
@@ -151,16 +153,14 @@ export default function App() {
     sharePathname === "/share.html" ||
     sharePathname.startsWith("/share/");
 
-  const isLocalMode =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const isLocalMode = isLocalDashboardHost();
 
   const normalizedPath = pathname.replace(/\/+$/, "") || "/";
   useEffect(() => {
     if (!insforge.signedIn || insforge.loading || !["/", "/dashboard"].includes(normalizedPath)) return;
     try {
-      const next = window.sessionStorage.getItem("tt.cloud.return");
-      if (!/^\/(cloud|billing\/checkout)(\?|$)/.test(next || "")) return;
+      const next = cloudLoginNextPath(window.sessionStorage.getItem("tt.cloud.return"));
+      if (!next) return;
       window.sessionStorage.removeItem("tt.cloud.return");
       navigate(next, { replace: true });
     } catch { /* Account settings retains server-side order recovery. */ }
@@ -413,7 +413,9 @@ export default function App() {
       <ThemeProvider>
         <ToastProvider>
           <LoginModalProvider>
-            <Suspense fallback={null}>{content}</Suspense>
+            <Suspense fallback={isLeaderboardPath || profileUserId ? <div aria-hidden className="min-h-screen" /> : null}>
+              {content}
+            </Suspense>
             {!isLocalMode && !showSidebar && !hasLandingFooter && (
               <footer className="px-4 py-6"><LegalLinks /></footer>
             )}

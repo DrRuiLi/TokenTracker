@@ -1,4 +1,6 @@
 {
+  "dashboard.sync.qoder_unreadable": "Certaines sessions Qoder sont illisibles. Vérifiez les droits d’accès aux fichiers puis actualisez la page.",
+  "dashboard.sync.cursor_export_failed": "Impossible d’exporter les données d’utilisation de Cursor. Vérifiez la connexion à Cursor et réessayez.",
   "limits.antigravity.status.setup": "Afficher les quotas depuis le CLI officiel",
   "limits.antigravity.status.disabled": "La vérification automatique des quotas est désactivée. Utilisez /usage dans le CLI Antigravity pour voir vos limites.",
   "limits.antigravity.status.not_installed": "Le CLI Antigravity n'est pas installé.",
@@ -155,7 +157,8 @@
   "dashboard.identity.subtitle": "Suivez votre parcours de code",
   "dashboard.identity.fallback": "Anonyme",
   "dashboard.overview.layout.drag_handle": "Faites glisser pour réorganiser",
-  "dashboard.screenshot.twitter_text": "{{total_tokens}} tokens au compteur.\\n{{model_name}} en tête avec {{model_percent}} %.\\n\\nMon utilisation de l'IA, sans filtre →",
+  "share.caption.total": "{{period}} · {{total_tokens}} tokens",
+  "share.caption.model": "{{model_name}} représente {{model_percent}} % du total.",
   "heatmap.3d.hover_tip": "Cliquez pour passer en mode d'analyse 3D en plein écran avec rotation",
   "heatmap.3d.modal.title": "Perspective 3D des tokens",
   "heatmap.3d.modal.desc": "Faites glisser avec le bouton gauche pour faire pivoter. Survolez pour examiner l'activité quotidienne et les métriques détaillées.",

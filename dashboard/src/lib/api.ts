@@ -20,6 +20,7 @@ import { expandHeatmapCompact } from "./heatmap-compact";
 import { dataBaseUrlFor, functionUrlFor, fetchFunctionResponse } from "./function-url";
 import { CLOUDFLARE_API_URL, OFFICIAL_INSFORGE_URL } from "./insforge-deployment-config.mjs";
 import { clearCloudPromptFailure, recordCloudPromptFailure } from "./cloud-prompt-policy.js";
+import { isLocalDashboardHost } from "./host-mode";
 
 type AnyRecord = Record<string, any>;
 
@@ -113,7 +114,9 @@ function cachedAccountJsonGet(url: URL, accessToken: string, request: () => Prom
     } catch (error) {
       assertBackendInstance(instanceBase, anonEpoch);
       const status = Number((error as any)?.status) || 0;
-      if (status === 401 || status === 403) {
+      // A membership denial also invalidates earlier report permissions.
+      // Drop cached data and pending fills, keeping the login session intact.
+      if (status === 401 || status === 402 || status === 403) {
         invalidateAccountResponseCache();
         throw error;
       }
@@ -176,16 +179,14 @@ const USAGE_TO_ACCOUNT_SLUG: Record<string, string> = {
 };
 
 export function isLocalhostHost() {
-  return (
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-  );
+  return isLocalDashboardHost();
 }
 
-function fetchCloudflareRead(url: URL, headers: Record<string, string>, cache?: RequestCache) {
+function fetchCloudflareRead(url: URL, headers: Record<string, string>, cache?: RequestCache, signal?: AbortSignal) {
   return fetch(url, {
     headers: { Accept: headers.Accept, ...(headers.Authorization ? { Authorization: headers.Authorization } : {}) },
     cache, credentials: "omit", redirect: "error",
+    ...(signal && { signal }),
   });
 }
 
@@ -268,8 +269,12 @@ function buildTimeZoneParams({ timeZone, tzOffsetMinutes }: AnyRecord = {}) {
   return params;
 }
 
-function buildFilterParams({ source, model, device }: AnyRecord = {}) {
+function buildFilterParams({ source, model, device, profile }: AnyRecord = {}) {
   const params: AnyRecord = {};
+  // One split profile of a provider ("claude@work", or "claude" for the native
+  // ~/.claude). Only the local server understands it; see profile-source.js.
+  const normalizedProfile = typeof profile === "string" ? profile.trim().toLowerCase() : "";
+  if (normalizedProfile) params.profile = normalizedProfile;
   const normalizedSource = typeof source === "string" ? source.trim().toLowerCase() : "";
   if (normalizedSource) params.source = normalizedSource;
   const normalizedModel = typeof model === "string" ? model.trim() : "";
@@ -285,6 +290,7 @@ export async function getUsageSummary({
   source,
   model,
   device,
+  profile,
   timeZone,
   tzOffsetMinutes,
   rolling = false,
@@ -294,7 +300,7 @@ export async function getUsageSummary({
     return getMockUsageSummary({ from, to, seed: accessToken, rolling });
   }
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
-  const filterParams = buildFilterParams({ source, model, device });
+  const filterParams = buildFilterParams({ source, model, device, profile });
   const rollingParams = rolling ? { rolling: "1" } : {};
   return fetchLocalJson(PATHS.usageSummary, { from, to, ...filterParams, ...tzParams, ...rollingParams }, { accessToken });
 }
@@ -355,6 +361,7 @@ async function fetchInsforgeFunction(slug: string, options: {
   params?: AnyRecord;
   body?: unknown;
   cache?: RequestCache;
+  signal?: AbortSignal;
 } = {}) {
   const baseUrl = getInsforgeRemoteUrl();
   if (!baseUrl) throw new Error("InsForge base URL not configured");
@@ -390,12 +397,17 @@ async function fetchInsforgeFunction(slug: string, options: {
     headers.Authorization = `Bearer ${options.accessToken}`;
   }
 
-  const res = publishedRead && destination === CLOUDFLARE_API_URL
-    ? await fetchCloudflareRead(url, headers, options.cache)
+  // A public like-count GET on our Worker needs only Accept and any
+  // existing bearer. Avoid the legacy gateway headers and CORS preflight.
+  // Keep the selected backend for writes and for older deployments.
+  const directLikeRead = method === "GET" && slug === "tokentracker-profile-likes";
+  const res = (publishedRead || directLikeRead) && destination === CLOUDFLARE_API_URL
+    ? await fetchCloudflareRead(url, headers, options.cache, options.signal)
     : await fetchFunctionResponse(url.toString(), {
       method,
       headers,
       cache: options.cache,
+      ...(options.signal && { signal: options.signal }),
       ...(options.body != null ? { body: JSON.stringify(options.body) } : {}),
     });
   assertBackendInstance(baseUrl, anonKey);
@@ -414,21 +426,25 @@ export async function getLeaderboard({
   userId,
   period,
   metric,
+  includeTools,
+  agent,
   limit,
   offset,
 }: AnyRecord = {}) {
   if (isMockEnabled()) {
-    return getMockLeaderboard({ seed: accessToken || userId, period, metric, limit, offset });
+    return getMockLeaderboard({ seed: accessToken || userId, period, metric, agent, limit, offset });
   }
-  // Deliberately NOT passing accessToken. Leaderboard is a public read and
-  // InsForge's gateway returns opaque 500 (JWSError) for any JWT issue
-  // (bad signature, expired, rotated secret). Passing user_id as a query
-  // param lets the server compute `is_me` without ever touching the
-  // Authorization header.
-  return fetchInsforgeFunction("tokentracker-leaderboard", {
+  // Public Worker read. user_id is for highlighting named participants only.
+  const data = await fetchInsforgeFunction("tokentracker-leaderboard", {
     cache: "no-store",
-    params: { period, limit, offset, user_id: userId },
+    params: { period, limit, offset, user_id: userId, tools: includeTools || agent ? 1 : undefined, agent },
   });
+  // Old deployments can ignore the agent filter. Never cache their overall
+  // rankings under a tool key, including during background preload.
+  if (agent && data?.agent !== agent) {
+    throw Object.assign(new Error("leaderboard_agent_unavailable"), { code: "leaderboard_agent_unavailable" });
+  }
+  return data;
 }
 
 /**
@@ -494,6 +510,7 @@ export async function getLeaderboardProfile({
   period,
   timeZone,
   tzOffsetMinutes,
+  signal,
 }: AnyRecord = {}) {
   if (isMockEnabled()) {
     // Minimal stub for dashboard:dev (no live edge). Frontend layout should
@@ -547,6 +564,7 @@ export async function getLeaderboardProfile({
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
   return fetchInsforgeFunction("tokentracker-leaderboard-profile", {
     accessToken,
+    signal,
     params: { user_id: userId, period, ...tzParams },
   });
 }
@@ -583,7 +601,7 @@ function mockLikeCount(userId: string | undefined | null) {
   return Math.abs(hash % 165) + 24;
 }
 
-export async function getProfileLikes({ userId, anonId, accessToken }: AnyRecord = {}) {
+export async function getProfileLikes({ userId, anonId, accessToken, signal }: AnyRecord = {}) {
   if (isMockEnabled()) {
     return { count: mockLikeCount(userId), liked: false };
   }
@@ -595,6 +613,7 @@ export async function getProfileLikes({ userId, anonId, accessToken }: AnyRecord
   // falls back to count=0/liked=false rather than breaking the page.)
   return fetchInsforgeFunction("tokentracker-profile-likes", {
     accessToken,
+    signal,
     params: { target_user_id: userId, anon_id: anonId },
   });
 }
@@ -764,6 +783,7 @@ export async function getUsageDaily({
   source,
   model,
   device,
+  profile,
   timeZone,
   tzOffsetMinutes,
   accessToken,
@@ -772,7 +792,7 @@ export async function getUsageDaily({
     return getMockUsageDaily({ from, to, seed: accessToken });
   }
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
-  const filterParams = buildFilterParams({ source, model, device });
+  const filterParams = buildFilterParams({ source, model, device, profile });
   return fetchLocalJson(PATHS.usageDaily, { from, to, ...filterParams, ...tzParams }, { accessToken });
 }
 
@@ -781,6 +801,7 @@ export async function getUsageHourly({
   source,
   model,
   device,
+  profile,
   timeZone,
   tzOffsetMinutes,
   accessToken,
@@ -789,7 +810,7 @@ export async function getUsageHourly({
     return getMockUsageHourly({ day, seed: accessToken });
   }
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
-  const filterParams = buildFilterParams({ source, model, device });
+  const filterParams = buildFilterParams({ source, model, device, profile });
   const params = day ? { day, ...filterParams, ...tzParams } : { ...filterParams, ...tzParams };
   return fetchLocalJson(PATHS.usageHourly, params, { accessToken });
 }
@@ -800,6 +821,7 @@ export async function getUsageMonthly({
   source,
   model,
   device,
+  profile,
   timeZone,
   tzOffsetMinutes,
   accessToken,
@@ -808,7 +830,7 @@ export async function getUsageMonthly({
     return getMockUsageMonthly({ months, to, seed: accessToken });
   }
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
-  const filterParams = buildFilterParams({ source, model, device });
+  const filterParams = buildFilterParams({ source, model, device, profile });
   return fetchLocalJson(PATHS.usageMonthly, {
     ...(months ? { months: String(months) } : {}),
     ...(to ? { to } : {}),
@@ -928,6 +950,7 @@ export async function getUsageHeatmap({
   source,
   model,
   device,
+  profile,
   timeZone,
   tzOffsetMinutes,
   accessToken,
@@ -936,7 +959,7 @@ export async function getUsageHeatmap({
     return getMockUsageHeatmap({ weeks, to, weekStartsOn, seed: accessToken });
   }
   const tzParams = buildTimeZoneParams({ timeZone, tzOffsetMinutes });
-  const filterParams = buildFilterParams({ source, model, device });
+  const filterParams = buildFilterParams({ source, model, device, profile });
   return fetchLocalJson(PATHS.usageHeatmap, {
     weeks: String(weeks),
     to,

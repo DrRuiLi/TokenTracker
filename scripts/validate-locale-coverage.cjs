@@ -32,6 +32,7 @@ const SOURCE_IDENTICAL_KEY_ALLOWLIST = [
   /^settings[.]menubar[.]updates[.]footerCore$/,
   /^limits[.]provider[.]/,
   /^limits[.]zcode[.]region[.](?:zai|bigmodel)$/, // Region brand names.
+  /^settings[.]instance[.]field[.]anonKeyPlaceholder$/, // JWT-shaped format hint, identical across locales.
   /^limits[.]zcode[.]other_region[.]title$/, // Formatting-only label.
   /^limits[.]apiKey[.]env_unset_command$/,
   /^limits[.]antigravity[.]status[.]command_(?:unix|windows)$/,
@@ -49,6 +50,7 @@ const SOURCE_IDENTICAL_KEY_ALLOWLIST = [
   /^cloud[.](?:nav|page[.]eyebrow|(?:plan|membership)[.]title)$/,
   /^pet[.]character[.](?:clawd|bot|sprout|byte|ember)$/,
   /^trcc[.]status[.]connected$/, // Handshake line: PM/SUB, pixel size, fps.
+  /^metrics_bar[.]col[.](?:cpu|gpu)$/, // Hardware abbreviations, same in Chinese.
 ];
 
 // Developer-facing product terms stay in English in Chinese UI copy. Scope
